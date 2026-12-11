@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "sobaofest-demo"
+  },
+  "targets": {
+    "sobaofest-demo": {
+      "hosting": {
+        "wall": [
+          "sobaofest-wall"
+        ]
+      }
+    }
+  }
+}
