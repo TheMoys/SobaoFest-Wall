@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Camera,
+  Filter,
   Maximize2,
   Minimize2,
   PauseCircle,
   Radio,
   Settings,
   Sparkles,
+  Trophy,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -18,10 +20,14 @@ import {
   GdgLogo,
   GoogleColorStrip,
 } from '../components/DevFestBrand';
+import { LikesRanking } from '../components/LikesRanking';
 import { PostCard } from '../components/PostCard';
 import { PostLightbox } from '../components/PostLightbox';
 import { useWallData } from '../hooks/useWallData';
 import type { WallPost } from '../types/wall';
+import { isGdgSantanderPost, sortPostsByLikes } from '../utils/postFilters';
+
+type WallViewMode = 'all' | 'photos' | 'ranking';
 
 export function WallPage() {
   const { config, visiblePosts, loading, error } = useWallData();
@@ -29,21 +35,44 @@ export function WallPage() {
     post: WallPost;
     imageIndex: number;
   } | null>(null);
-  const [onlyPhotos, setOnlyPhotos] = useState(false);
+  const [viewMode, setViewMode] = useState<WallViewMode>('all');
+  const [excludeGdg, setExcludeGdg] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const hashtag = config.hashtag || '#SobaoFest2026';
   const linkedInShareUrl = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(`${hashtag} `)}`;
 
-  const photoPostsCount = useMemo(
-    () => visiblePosts.filter((p) => p.images.length > 0).length,
+  const gdgPostsCount = useMemo(
+    () => visiblePosts.filter((p) => isGdgSantanderPost(p)).length,
     [visiblePosts],
   );
 
-  const displayedPosts = useMemo(
-    () => (onlyPhotos ? visiblePosts.filter((p) => p.images.length > 0) : visiblePosts),
-    [visiblePosts, onlyPhotos],
+  const basePosts = useMemo(
+    () => (excludeGdg ? visiblePosts.filter((p) => !isGdgSantanderPost(p)) : visiblePosts),
+    [visiblePosts, excludeGdg],
   );
+
+  const photoPostsCount = useMemo(
+    () => basePosts.filter((p) => p.images.length > 0).length,
+    [basePosts],
+  );
+
+  const displayedPosts = useMemo(() => {
+    if (viewMode === 'photos') {
+      return basePosts.filter((p) => p.images.length > 0);
+    }
+    if (viewMode === 'ranking') {
+      return sortPostsByLikes(basePosts);
+    }
+    return basePosts;
+  }, [basePosts, viewMode]);
+
+  const handleSelectViewMode = (mode: WallViewMode) => {
+    setViewMode(mode);
+    if (mode === 'ranking') {
+      setExcludeGdg(true);
+    }
+  };
 
   const toggleFullscreen = async () => {
     try {
@@ -72,12 +101,12 @@ export function WallPage() {
               {config.autoSyncEnabled ? (
                 <>
                   <Radio className="h-3.5 w-3.5 text-[#1E8E3E]" aria-hidden="true" />
-                  EN VIVO · {visiblePosts.length}
+                  EN VIVO · {basePosts.length}
                 </>
               ) : (
                 <>
                   <PauseCircle className="h-3.5 w-3.5 text-[#1E1E1E]" aria-hidden="true" />
-                  PAUSADO · {visiblePosts.length}
+                  PAUSADO · {basePosts.length}
                 </>
               )}
             </DevFestCodeTag>
@@ -150,27 +179,27 @@ export function WallPage() {
           </div>
         </section>
 
-        {/* Filter Bar */}
+        {/* Filter & Ranking Bar */}
         {visiblePosts.length > 0 && (
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setOnlyPhotos(false)}
+                onClick={() => handleSelectViewMode('all')}
                 className={`df-btn min-h-[44px] cursor-pointer rounded-xl px-4 py-2 font-display text-sm font-extrabold ${
-                  !onlyPhotos
+                  viewMode === 'all'
                     ? 'bg-[#1E1E1E] text-white'
                     : 'bg-white text-[#1E1E1E] hover:bg-[#F7F7F5]'
                 }`}
               >
-                Todos ({visiblePosts.length})
+                Todos ({basePosts.length})
               </button>
 
               <button
                 type="button"
-                onClick={() => setOnlyPhotos(true)}
+                onClick={() => handleSelectViewMode('photos')}
                 className={`df-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 font-display text-sm font-extrabold ${
-                  onlyPhotos
+                  viewMode === 'photos'
                     ? 'bg-[#C3ECF6] text-[#1E1E1E]'
                     : 'bg-white text-[#1E1E1E] hover:bg-[#F7F7F5]'
                 }`}
@@ -178,11 +207,38 @@ export function WallPage() {
                 <Camera className="h-4 w-4" aria-hidden="true" />
                 Solo con fotos ({photoPostsCount})
               </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectViewMode('ranking')}
+                className={`df-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 font-display text-sm font-extrabold ${
+                  viewMode === 'ranking'
+                    ? 'bg-[#FFE7A5] text-[#1E1E1E]'
+                    : 'bg-white text-[#1E1E1E] hover:bg-[#F7F7F5]'
+                }`}
+              >
+                <Trophy className="h-4 w-4" aria-hidden="true" />
+                Ranking Likes
+              </button>
             </div>
 
-            <span className="font-mono text-xs font-bold text-[#4B5563]">
-              GDG · DevFest 2026
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                aria-pressed={excludeGdg}
+                onClick={() => setExcludeGdg((prev) => !prev)}
+                className={`df-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 font-mono text-xs font-bold ${
+                  excludeGdg
+                    ? 'bg-[#CCF6C5] text-[#1E1E1E]'
+                    : 'bg-white text-[#1E1E1E] hover:bg-[#F7F7F5]'
+                }`}
+              >
+                <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  Sin GDG Santander{gdgPostsCount > 0 ? ` (${gdgPostsCount})` : ''}
+                </span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -204,10 +260,18 @@ export function WallPage() {
               />
             ))}
           </div>
+        ) : viewMode === 'ranking' ? (
+          <LikesRanking
+            posts={displayedPosts}
+            excludeGdg={excludeGdg}
+            onSelect={(selected, imageIndex = 0) =>
+              setSelectedLightbox({ post: selected, imageIndex })
+            }
+          />
         ) : displayedPosts.length === 0 ? (
           <div className="df-card px-6 py-14 text-center">
             <p className="font-display text-xl font-extrabold text-[#1E1E1E]">
-              {onlyPhotos
+              {viewMode === 'photos'
                 ? 'Todavía no hay publicaciones con foto.'
                 : 'Aún no hay publicaciones visibles en el muro.'}
             </p>
